@@ -1,0 +1,113 @@
+name: Terraform beta
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Plan or apply the reviewed beta plan
+        type: choice
+        options: [plan, apply]
+        default: plan
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: terraform-beta
+  cancel-in-progress: false
+
+env:
+  TF_IN_AUTOMATION: true
+  ARM_USE_OIDC: true
+  ARM_USE_AZUREAD: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - run: terraform fmt -check -recursive
+      - run: terraform init -backend=false -lockfile=readonly -input=false
+      - run: terraform validate
+      - run: terraform test
+
+  plan:
+    if: github.event_name != 'pull_request'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: beta
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_TERRAFORM_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_subscription_id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      TF_VAR_operational_tenant_id: ${{ vars.AZURE_TENANT_ID }}
+      TF_VAR_resource_group_name: ${{ vars.RESOURCE_GROUP_NAME }}
+      TF_VAR_storage_account_name: ${{ vars.FUNCTION_STORAGE_ACCOUNT_NAME }}
+      TF_VAR_function_app_name: ${{ vars.AZURE_FUNCTION_APP_NAME }}
+      TF_VAR_sql_server_name: ${{ vars.SQL_SERVER_NAME }}
+      TF_VAR_sql_admin_login: ${{ vars.SQL_ADMIN_LOGIN }}
+      TF_VAR_sql_admin_object_id: ${{ vars.SQL_ADMIN_OBJECT_ID }}
+      TF_VAR_external_tenant_id: ${{ vars.ENTRA_EXTERNAL_TENANT_ID }}
+      TF_VAR_entra_authority: ${{ vars.ENTRA_AUTHORITY }}
+      TF_VAR_spa_client_id: ${{ vars.SPA_CLIENT_ID }}
+      TF_VAR_api_client_id: ${{ vars.API_CLIENT_ID }}
+      TF_VAR_api_scope: ${{ vars.API_SCOPE }}
+      TF_VAR_application_oidc_subject: ${{ vars.APPLICATION_OIDC_SUBJECT }}
+      STATE_ACCOUNT: ${{ vars.STATE_ACCOUNT }}
+      STATE_CONTAINER: ${{ vars.STATE_CONTAINER }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - name: Initialize beta state
+        run: terraform init -input=false -lockfile=readonly -backend-config="storage_account_name=$STATE_ACCOUNT" -backend-config="container_name=$STATE_CONTAINER" -backend-config="key=beta.tfstate"
+      - run: terraform plan -input=false -out=beta.tfplan
+      - name: Require the free SQL tier
+        run: |
+          terraform show -json beta.tfplan | jq -e '
+            [.planned_values.root_module.resources[] | select(.address == "azapi_resource.database") | .values.body.properties] |
+            length == 1 and .[0].useFreeLimit == true and .[0].freeLimitExhaustionBehavior == "AutoPause"' >/dev/null
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.operation == 'apply'
+        with:
+          name: beta-plan
+          path: beta.tfplan
+          retention-days: 1
+          if-no-files-found: error
+
+  apply:
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'apply'
+    needs: plan
+    runs-on: ubuntu-latest
+    environment: beta
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_TERRAFORM_CLIENT_ID }}
+      ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+      ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      STATE_ACCOUNT: ${{ vars.STATE_ACCOUNT }}
+      STATE_CONTAINER: ${{ vars.STATE_CONTAINER }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - uses: actions/download-artifact@v4
+        with:
+          name: beta-plan
+      - run: terraform init -input=false -lockfile=readonly -backend-config="storage_account_name=$STATE_ACCOUNT" -backend-config="container_name=$STATE_CONTAINER" -backend-config="key=beta.tfstate"
+      - run: terraform apply -input=false beta.tfplan

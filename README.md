@@ -6,7 +6,7 @@ La beta usa Function v4 Flex Consumption, Node 22, nessuna istanza always-ready,
 
 ## 1. Bootstrap state e identita
 
-Queste operazioni sono manuali, fuori dallo state Terraform e precedono `terraform init`. Il resource group beta `rg-wordle-beta` deve gia esistere nella subscription operativa, in `italynorth`; viene gestito fuori da Terraform. Usare un amministratore nel **tenant operativo** della subscription con permessi per creare resource group, storage, managed identity, credenziali federate e assegnazioni RBAC (ad esempio Contributor e Role Based Access Control Administrator/Owner agli scope necessari). La registrazione dei resource provider richiede i relativi permessi subscription. Non usare il tenant External dei giocatori. Gli esempi creano risorse: eseguirli solo quando si avvia effettivamente il primo rilascio.
+Queste operazioni sono manuali, fuori dallo state Terraform e precedono `terraform init`. Il resource group beta `rg-wordle-beta` deve gia esistere nella subscription operativa, in `italynorth`; viene gestito fuori da Terraform. Usare un amministratore nel **tenant operativo** della subscription con permessi per creare resource group, storage, managed identity, credenziali federate e assegnazioni RBAC (ad esempio Contributor e Role Based Access Control Administrator/Owner agli scope necessari). La registrazione dei resource provider richiede i relativi permessi subscription. Gli esempi creano risorse: eseguirli solo quando si avvia effettivamente il primo rilascio.
 
 Scegliere nomi univoci e sostituire le variabili; il repository infra GitHub deve esistere con il nome effettivo, e l'ambiente deve chiamarsi `beta`:
 
@@ -38,16 +38,12 @@ Il ruolo Contributor da solo non assegna ruoli RBAC ne concede accesso ai dati b
 
 Registrare prima nella subscription i provider necessari: `Microsoft.Resources`, `Microsoft.Storage`, `Microsoft.ManagedIdentity`, `Microsoft.Authorization`, `Microsoft.Network`, `Microsoft.App`, `Microsoft.Web`, `Microsoft.Sql`, `Microsoft.Insights`, `Microsoft.OperationalInsights`. Ad esempio `az provider register --namespace Microsoft.App` e controllare `az provider show --namespace Microsoft.App --query registrationState`. Terraform non registra automaticamente i provider. Verificare che regione e subscription supportino Flex e l'offerta SQL gratuita; quest'ultima puo avere vincoli di regione e numero di database. Usare `az functionapp list-flexconsumption-locations` e la pagina ufficiale dell'offerta, non assumere che un plan confermi l'idoneita.
 
-## 2. External ID
+## 2. Frontend e giocatori
 
-Nel portale Entra creare/selezionare un **tenant External** per i giocatori, distinto dal tenant operativo. Conservare tenant ID e sottodominio. Nel tenant External:
-
-1. Creare la registrazione `Wordle Team IT API`. In **Expose an API** impostare un Application ID URI, ad esempio `api://<API_CLIENT_ID>`, e creare lo scope delegato `access_as_user`. In manifest impostare `api.requestedAccessTokenVersion` a `2` e verificare che i token abbiano `aud` uguale all'ID client API, `tid` del tenant External e scope `access_as_user`.
-2. Creare `Wordle Team IT Web`, piattaforma **Single-page application**, redirect URI esatta `https://marco-svitol.github.io/wordle-team-it/` (incluso slash finale). Non usare segreti nella SPA. In API permissions aggiungere il permesso delegato `Wordle Team IT API / access_as_user` e concedere il consenso appropriato.
-3. In **External Identities > User flows** creare un flusso di registrazione/accesso, abilitare l'identita email con **one-time passcode**, associare `Wordle Team IT Web` al flusso e verificare l'accesso. Abilitare il provider email OTP nel tenant se richiesto. Non sostituire con B2C o con il tenant operativo.
-4. Recuperare gli ID client SPA/API, tenant ID, URI dello scope completo e authority del tenant, ad esempio `https://<tenant-subdomain>.ciamlogin.com/<external-tenant-id>`. Verificare il documento OIDC `<authority>/v2.0/.well-known/openid-configuration`; il frontend e la Function devono usare la stessa authority.
-
-L'origine CORS e `https://marco-svitol.github.io` senza path; la redirect URI comprende il path del repository. Per un dominio o repo diverso aggiornare sia input Terraform sia registrazione SPA. Riferimento: [External ID](https://learn.microsoft.com/entra/external-id/customers/overview-customers-ciam).
+Il frontend usa un invito e una chiave del browser. Configurare
+l'origine CORS di GitHub Pages senza path. Le credenziali federate
+continuano a servire ai workflow di rilascio e alle identità delle
+risorse Azure.
 
 ## 3. Configurazione e plan
 
@@ -62,8 +58,6 @@ Copiare `beta.example.tfvars` in `beta.tfvars` non versionato e sostituire tutti
 | `RESOURCE_GROUP_NAME`, `FUNCTION_STORAGE_ACCOUNT_NAME` | RG beta (`rg-wordle-beta`) e storage Function |
 | `AZURE_FUNCTION_APP_NAME`, `SQL_SERVER_NAME` | nomi univoci |
 | `SQL_ADMIN_LOGIN`, `SQL_ADMIN_OBJECT_ID` | nome e object ID amministratore SQL Entra nel tenant operativo |
-| `ENTRA_EXTERNAL_TENANT_ID`, `ENTRA_AUTHORITY` | tenant e authority External |
-| `SPA_CLIENT_ID`, `API_CLIENT_ID`, `API_SCOPE` | registrazioni e scope completi |
 
 Il workflow valida ogni PR; plan su push `main` o avvio manuale, e apply solo con `workflow_dispatch` scegliendo `apply`. Il job plan e quello apply usano entrambi l'Environment beta: i reviewer devono verificare il plan nei log **prima di approvare il job apply**. L'apply usa il plan salvato dello stesso run; GitHub conserva l'artifact per un giorno, quindi limitarne l'accesso. La configurazione OIDC vincola repo e ambiente, non il branch: le restrizioni del GitHub Environment sono essenziali, cosi come proteggere workflow e branch. Per altri ambienti usare variabili, ambiente GitHub, credenziale federata e chiave state separati; il workflow fornito e solo beta.
 
@@ -135,9 +129,9 @@ az sql server firewall-rule list --resource-group "$RESOURCE_GROUP_NAME" --serve
 
 ## 5. Rilascio applicazione e controllo drift
 
-`terraform output -json application_github_variables` fornisce tutte le variabili da impostare nell'Environment `beta` del repository applicativo. Include `API_BASE_URL`, `ENTRA_EXTERNAL_TENANT_ID`, `ENTRA_AUTHORITY`, `SPA_CLIENT_ID`, `API_SCOPE`, `SPA_REDIRECT_URI`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_DEPLOY_CLIENT_ID`, `AZURE_FUNCTION_APP_NAME`. L'URL API termina in `/api` senza slash finale: il `host.json` applicativo usa il prefisso predefinito e i client aggiungono `/health`, `/teams`, ecc. La Function riceve automaticamente le impostazioni SQL e Entra descritte negli input; il client ID API non e il client ID SPA.
+`terraform output -json application_github_variables` fornisce tutte le variabili da impostare nell'Environment `beta` del repository applicativo. Include `API_BASE_URL`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_DEPLOY_CLIENT_ID`, `AZURE_FUNCTION_APP_NAME`. L'URL API termina in `/api` senza slash finale: il `host.json` applicativo usa il prefisso predefinito e i client aggiungono `/health`, `/teams`, ecc. La Function riceve automaticamente le impostazioni SQL descritte negli input.
 
-Lanciare il workflow manuale `API beta` nel repository applicativo: compila, testa, crea l'artifact e pubblica con OIDC e Azure/functions-action. Poi lanciare `Frontend Pages` con le stesse variabili beta e verificare login, CORS e operazioni utente. GitHub Pages usa anche l'Environment `github-pages` per la pubblicazione. La Function espone `/api/health`, che non interroga SQL.
+Lanciare il workflow manuale `API beta` nel repository applicativo: compila, testa, crea l'artifact e pubblica con OIDC e Azure/functions-action. Poi lanciare `Frontend Pages` con le stesse variabili beta e verificare CORS, creazione squadre e inviti da browser diversi. GitHub Pages usa anche l'Environment `github-pages` per la pubblicazione. La Function espone `/api/health`, che non interroga SQL.
 
 Per verificare che Terraform non rimpiazzi il pacchetto pubblicato, dopo il deploy annotare nome, ETag e dimensione dei blob nel container `function-deployment` con `az storage blob list --account-name "$FUNCTION_STORAGE_ACCOUNT_NAME" --container-name function-deployment --auth-mode login -o json`, eseguire un nuovo `terraform plan` con gli stessi input e controllare che non preveda sostituzione/update della Function o del container ne operazioni sul pacchetto. Dopo un futuro apply approvato, confrontare nuovamente ETag e testare `/api/health` e un'operazione autenticata. Terraform non specifica `zip_deploy_file`, `WEBSITE_RUN_FROM_PACKAGE` o un blob del pacchetto; il solo plan non dimostra l'esito di un apply non eseguito.
 

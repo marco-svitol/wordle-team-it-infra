@@ -37,35 +37,9 @@ variable "sql_admin_object_id" {
   type = string
 }
 
-variable "external_tenant_id" {
-  type = string
-}
-
-variable "entra_authority" {
-  type = string
-}
-
-variable "spa_client_id" {
-  type = string
-}
-
-variable "api_client_id" {
-  type = string
-}
-
-variable "api_scope" {
-  type        = string
-  description = "Full delegated scope, including the API application ID URI."
-}
-
 variable "pages_origin" {
   type    = string
   default = "https://marco-svitol.github.io"
-}
-
-variable "spa_redirect_uri" {
-  type    = string
-  default = "https://marco-svitol.github.io/wordle-team-it/"
 }
 
 variable "application_oidc_subject" {

@@ -58,11 +58,6 @@ jobs:
       TF_VAR_sql_server_name: ${{ vars.SQL_SERVER_NAME }}
       TF_VAR_sql_admin_login: ${{ vars.SQL_ADMIN_LOGIN }}
       TF_VAR_sql_admin_object_id: ${{ vars.SQL_ADMIN_OBJECT_ID }}
-      TF_VAR_external_tenant_id: ${{ vars.ENTRA_EXTERNAL_TENANT_ID }}
-      TF_VAR_entra_authority: ${{ vars.ENTRA_AUTHORITY }}
-      TF_VAR_spa_client_id: ${{ vars.SPA_CLIENT_ID }}
-      TF_VAR_api_client_id: ${{ vars.API_CLIENT_ID }}
-      TF_VAR_api_scope: ${{ vars.API_SCOPE }}
       TF_VAR_application_oidc_subject: ${{ vars.APPLICATION_OIDC_SUBJECT }}
       STATE_ACCOUNT: ${{ vars.STATE_ACCOUNT }}
       STATE_CONTAINER: ${{ vars.STATE_CONTAINER }}

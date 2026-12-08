@@ -10,17 +10,12 @@ mock_provider "azapi" {}
 variables {
   subscription_id          = "11111111-1111-1111-1111-111111111111"
   operational_tenant_id    = "22222222-2222-2222-2222-222222222222"
-  external_tenant_id       = "33333333-3333-3333-3333-333333333333"
   sql_admin_object_id      = "44444444-4444-4444-4444-444444444444"
-  spa_client_id            = "55555555-5555-5555-5555-555555555555"
-  api_client_id            = "66666666-6666-6666-6666-666666666666"
   resource_group_name      = "rg-wordle-beta"
   storage_account_name     = "wordleteamitteststorage"
   function_app_name        = "wordle-team-it-test-function"
   sql_server_name          = "wordle-team-it-test-sql"
   sql_admin_login          = "sql-admin"
-  entra_authority          = "https://example.ciamlogin.com/33333333-3333-3333-3333-333333333333"
-  api_scope                = "api://66666666-6666-6666-6666-666666666666/access_as_user"
   application_oidc_subject = "repo:example-owner/example-repository:environment:beta"
 }
 

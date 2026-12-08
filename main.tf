@@ -173,9 +173,6 @@ resource "azurerm_function_app_flex_consumption" "beta" {
     SQL_SERVER_FQDN                  = azurerm_mssql_server.beta.fully_qualified_domain_name
     SQL_DATABASE_NAME                = var.sql_database_name
     SQL_MANAGED_IDENTITY_CLIENT_ID   = azurerm_user_assigned_identity.runtime.client_id
-    ENTRA_EXTERNAL_TENANT_ID         = var.external_tenant_id
-    ENTRA_AUTHORITY                  = var.entra_authority
-    API_CLIENT_ID                    = var.api_client_id
   }
 
   depends_on = [azurerm_role_assignment.runtime_storage]

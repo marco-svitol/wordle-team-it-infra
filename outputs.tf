@@ -1,15 +1,10 @@
 output "application_github_variables" {
   value = {
-    API_BASE_URL             = "https://${azurerm_function_app_flex_consumption.beta.default_hostname}/api"
-    ENTRA_EXTERNAL_TENANT_ID = var.external_tenant_id
-    ENTRA_AUTHORITY          = var.entra_authority
-    SPA_CLIENT_ID            = var.spa_client_id
-    API_SCOPE                = var.api_scope
-    SPA_REDIRECT_URI         = var.spa_redirect_uri
-    AZURE_TENANT_ID          = var.operational_tenant_id
-    AZURE_SUBSCRIPTION_ID    = var.subscription_id
-    AZURE_DEPLOY_CLIENT_ID   = azurerm_user_assigned_identity.deploy.client_id
-    AZURE_FUNCTION_APP_NAME  = azurerm_function_app_flex_consumption.beta.name
+    API_BASE_URL            = "https://${azurerm_function_app_flex_consumption.beta.default_hostname}/api"
+    AZURE_TENANT_ID         = var.operational_tenant_id
+    AZURE_SUBSCRIPTION_ID   = var.subscription_id
+    AZURE_DEPLOY_CLIENT_ID  = azurerm_user_assigned_identity.deploy.client_id
+    AZURE_FUNCTION_APP_NAME = azurerm_function_app_flex_consumption.beta.name
   }
 }
 

@@ -140,3 +140,16 @@ Per verificare che Terraform non rimpiazzi il pacchetto pubblicato, dopo il depl
 L'offerta gratuita si sospende dopo **15 minuti di inattivita**: la richiesta successiva puo causare un risveglio lento e un errore temporaneo, poi riprovare. Distinto da questo, esauriti i vCore-second gratuiti mensili `AutoPause` blocca il database fino all'inizio del mese successivo: i retry non lo riattivano. Dal portale SQL Overview controllare **Free monthly vCore amount** e in Metrics **Free amount remaining/consumed**, e predisporre un alert prima dell'esaurimento. Controllare anche status della risorsa e i 503 dell'app; non dedurre la causa dal solo 503. Non usare sonde periodiche che interrogano SQL e mantenere chiuse le connessioni inutilizzate.
 
 Application Insights usa campionamento 20%, Log Analytics 30 giorni e limite giornaliero 0,1 GB: i limiti possono interrompere la diagnostica e non garantiscono costo zero. Monitorare anche Cost Management, quote e alert di spesa; evitare di registrare token o dati personali. Il traffico verso SQL usa il Service Endpoint dalla subnet, mentre il resto non viene forzato nella VNet. SQL ha endpoint pubblico ma accetta solo le reti autorizzate: non e un Private Endpoint.
+## Passaggio di Wordle Team IT a Table Storage
+
+Il piano aggiunge `WordleTeams` allo Storage Account della Function e
+configura endpoint, nome della tabella e ID dell'identità gestita nelle
+impostazioni della Function. Il ruolo esistente `Storage Table Data Contributor`
+dell'identità runtime permette accesso alla tabella. Terraform crea la tabella
+tramite ARM, usando l'identità già configurata per il workflow.
+
+Questo apply conserva SQL e la sua subnet durante la migrazione. Prima
+di applicare, verificare che il piano non preveda eliminazioni o sostituzioni.
+Usare `terraform output -json table_storage_import` per ottenere l'endpoint e
+il nome della tabella. Attivare l'API sulla tabella dopo l'importazione
+descritta nel runbook del [repository applicativo](https://github.com/marco-svitol/wordle-team-it/blob/feature/initial-commit/docs/beta.md).

@@ -17,3 +17,12 @@ output "sql_bootstrap" {
     runtime_client_id     = azurerm_user_assigned_identity.runtime.client_id
   }
 }
+
+output "table_storage_import" {
+  value = {
+    table_endpoint       = azurerm_storage_account.function.primary_table_endpoint
+    table_name           = azapi_resource.wordle_table.name
+    table_resource_id    = azapi_resource.wordle_table.id
+    storage_account_name = azurerm_storage_account.function.name
+  }
+}

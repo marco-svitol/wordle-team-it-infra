@@ -40,6 +40,15 @@ run "beta_plan" {
   }
 
   assert {
+    condition = alltrue([
+      azapi_resource.wordle_table.name == "WordleTeamsV1",
+      azurerm_function_app_flex_consumption.beta.app_settings["WORDLE_TABLE_NAME"] == "WordleTeamsV1",
+      azurerm_role_assignment.runtime_storage["Storage Table Data Contributor"].role_definition_name == "Storage Table Data Contributor",
+    ])
+    error_message = "The Function must use the provisioned table with its managed identity."
+  }
+
+  assert {
     condition     = azapi_resource.database.body.properties.useFreeLimit == true && azapi_resource.database.body.properties.freeLimitExhaustionBehavior == "AutoPause"
     error_message = "SQL must use the free limit and pause when it is exhausted."
   }

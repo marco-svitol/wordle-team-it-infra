@@ -2,7 +2,9 @@
 
 Questo repository gestisce solo l'infrastruttura. Il codice e i workflow applicativi sono in `marco-svitol/wordle-team-it`; i rilasci sono indipendenti. Nessuna risorsa viene creata con `init`, `validate` o `plan`. L'apply richiede approvazione esplicita. State, plan e artifact possono contenere dati sensibili: limitarne accesso e conservazione.
 
-La beta usa Function v4 Flex Consumption, Node 22, nessuna istanza always-ready, SQL serverless gratuito, VNet con Service Endpoint SQL e nome pubblico standard. Non usa Private Endpoint, Private DNS, NAT Gateway, Bastion o VM. SQL permette solo la subnet e, temporaneamente, l'IP dell'amministratore. Non esiste la regola `0.0.0.0` per tutti i servizi Azure. L'offerta SQL non ha SLA; storage, rete, Functions e telemetria possono comunque generare costi. Controllare budget e disponibilita regionale prima dell'apply.
+La beta usa Azure Functions v4 Flex Consumption con Node 22 e Azure Table Storage.
+La tabella `WordleTeamsV1` parte vuota nello Storage Account della Function.
+Le risorse SQL della beta precedente restano in Terraform per una pulizia separata.
 
 ## 1. Bootstrap state e identita
 
@@ -78,65 +80,23 @@ terraform show -json beta.tfplan | jq -e '[.planned_values.root_module.resources
 
 Controllare le due proprieta nel plan e che non ci siano sostituzioni o modifiche inattese. L'unico proprietario del database nello state e `azapi_resource.database`, basato sull'[esempio Microsoft](https://learn.microsoft.com/azure/azure-sql/database/free-tier?tabs=terraform). `AutoPause` e obbligatorio: se l'offerta non e disponibile, o la creazione fallisce o e incerta, **fermarsi**, controllare lo stato della risorsa e chiedere una decisione sul piano; nessun fallback a pagamento o modifica a `BillOverUsage`. Il plan non garantisce disponibilita, quota o accettazione al momento dell'apply.
 
-## 4. Dopo l'apply: verifiche e migrazioni
+## 4. Dopo l'apply
 
-Prima di usare il database, verificare in portale **Compute + storage** e via ARM i due valori (la chiamata e control-plane, non interroga il database):
-
-```bash
-az rest --method get --url "https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RESOURCE_GROUP_NAME/providers/Microsoft.Sql/servers/$SQL_SERVER_NAME/databases/$SQL_DATABASE_NAME?api-version=2023-08-01" --query '{free:properties.useFreeLimit,exhaustion:properties.freeLimitExhaustionBehavior,status:properties.status}'
-az sql server vnet-rule list --resource-group "$RESOURCE_GROUP_NAME" --server "$SQL_SERVER_NAME" -o table
-az sql server firewall-rule list --resource-group "$RESOURCE_GROUP_NAME" --server "$SQL_SERVER_NAME" -o table
-```
-
-Devono risultare `true`, `AutoPause`, la sola subnet di integrazione e nessuna regola IP; il portale SQL deve mostrare **Selected networks**, non accesso a tutte le reti o Azure services. Verificare anche la subnet delegata, il Service Endpoint e l'integrazione della Function. In caso di errore o risorsa non verificabile fermarsi. Un'eventuale propagazione RBAC potrebbe richiedere alcuni minuti.
-
-Stampare `terraform output -json sql_bootstrap`: usare `runtime_identity_name`, `runtime_principal_id` (object ID) e `runtime_client_id`; il nome FQDN deve essere `<server>.database.windows.net`. Per accedere dal PC usare un solo IPv4 pubblico effettivo, non `0.0.0.0`, e un amministratore Entra SQL del tenant operativo:
-
-```bash
-az sql server firewall-rule create --resource-group "$RESOURCE_GROUP_NAME" --server "$SQL_SERVER_NAME" --name temporary-admin --start-ip-address "$ADMIN_PUBLIC_IP" --end-ip-address "$ADMIN_PUBLIC_IP"
-```
-
-Connessi al database beta come amministratore Entra, creare prima l'utente contenuto usando il nome univoco dal relativo output:
-
-```sql
-CREATE USER [wordle-team-it-beta-runtime] FROM EXTERNAL PROVIDER;
-```
-
-Sostituire il nome con `runtime_identity_name`. Per nomi duplicati usare `WITH OBJECT_ID = '<runtime_principal_id>'` con un alias che inizi con il nome dell'identita e un suffisso; l'object/principal ID non e l'ID client. Verificare che il SID SQL convertito a `uniqueidentifier` corrisponda al `runtime_client_id`. Se la risoluzione Entra fallisce verificare permessi Directory e versione SQL, senza concedere privilegi applicativi aggiuntivi. Dal repository applicativo eseguire le migrazioni con un'identita amministrativa separata, non con la managed identity runtime:
-
-```bash
-export SQL_SERVER_FQDN="<server>.database.windows.net" SQL_DATABASE_NAME="<database>"
-./sql/migrate.sh
-sqlcmd -S "tcp:$SQL_SERVER_FQDN,1433" -d "$SQL_DATABASE_NAME" -G -b -i sql/verify.sql
-```
-
-`migrate.sh` usa `sqlcmd -G`: su Linux usare la variante Go compatibile con Azure CLI DefaultAzureCredential e autenticarsi con `az login`; la variante ODBC interpreta `-G` diversamente. L'identita di migrazione richiede permessi DDL e sulla tabella migrazioni (per il primo rilascio usare l'amministratore SQL); revocare eventuali privilegi temporanei a un migratore dedicato. Dopo la migrazione assegnare alla sola identita runtime i permessi effettivi dell'app, sostituendo il nome:
-
-```sql
-GRANT SELECT, INSERT, UPDATE ON OBJECT::dbo.Profiles TO [wordle-team-it-beta-runtime];
-GRANT SELECT, INSERT ON OBJECT::dbo.Teams TO [wordle-team-it-beta-runtime];
-GRANT SELECT, INSERT ON OBJECT::dbo.Members TO [wordle-team-it-beta-runtime];
-GRANT SELECT, INSERT ON OBJECT::dbo.Invites TO [wordle-team-it-beta-runtime];
-GRANT SELECT, INSERT ON OBJECT::dbo.Results TO [wordle-team-it-beta-runtime];
-```
-
-Non assegnare `db_owner` o DDL al runtime. Rivalutare i grant con ogni nuova migrazione. Chiudere connessioni e strumenti SQL, quindi rimuovere l'IP temporaneo anche in caso di errore o interruzione e verificare che la lista sia vuota. La regola e fuori Terraform e non va lasciata attiva:
-
-```bash
-az sql server firewall-rule delete --resource-group "$RESOURCE_GROUP_NAME" --server "$SQL_SERVER_NAME" --name temporary-admin
-az sql server firewall-rule list --resource-group "$RESOURCE_GROUP_NAME" --server "$SQL_SERVER_NAME" -o table
-```
+Usare `terraform output -json table_storage` per trovare `WordleTeamsV1`.
+Terraform configura la Function con endpoint, nome della tabella e ID
+dell'identità gestita. Il ruolo `Storage Table Data Contributor` consente
+alla Function di usare la tabella appena creata.
 
 ## 5. Rilascio applicazione e controllo drift
 
-`terraform output -json application_github_variables` fornisce tutte le variabili da impostare nell'Environment `beta` del repository applicativo. Include `API_BASE_URL`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_DEPLOY_CLIENT_ID`, `AZURE_FUNCTION_APP_NAME`. L'URL API termina in `/api` senza slash finale: il `host.json` applicativo usa il prefisso predefinito e i client aggiungono `/health`, `/teams`, ecc. La Function riceve automaticamente le impostazioni SQL descritte negli input.
+`terraform output -json application_github_variables` fornisce tutte le variabili da impostare nell'Environment `beta` del repository applicativo. Include `API_BASE_URL`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_DEPLOY_CLIENT_ID`, `AZURE_FUNCTION_APP_NAME`. L'URL API termina in `/api` senza slash finale: il `host.json` applicativo usa il prefisso predefinito e i client aggiungono `/health`, `/teams`, ecc.
 
-Lanciare il workflow manuale `API beta` nel repository applicativo: compila, testa, crea l'artifact e pubblica con OIDC e Azure/functions-action. Poi lanciare `Frontend Pages` con le stesse variabili beta e verificare CORS, creazione squadre e inviti da browser diversi. GitHub Pages usa anche l'Environment `github-pages` per la pubblicazione. La Function espone `/api/health`, che non interroga SQL.
+Lanciare il workflow manuale `API beta` nel repository applicativo: compila, testa, crea l'artifact e pubblica con OIDC e Azure/functions-action. Poi lanciare `Frontend Pages` con le stesse variabili beta e verificare CORS, creazione squadre e inviti da browser diversi. GitHub Pages usa anche l'Environment `github-pages` per la pubblicazione. La Function espone `/api/health` per verificare che sia in esecuzione.
 
 Per verificare che Terraform non rimpiazzi il pacchetto pubblicato, dopo il deploy annotare nome, ETag e dimensione dei blob nel container `function-deployment` con `az storage blob list --account-name "$FUNCTION_STORAGE_ACCOUNT_NAME" --container-name function-deployment --auth-mode login -o json`, eseguire un nuovo `terraform plan` con gli stessi input e controllare che non preveda sostituzione/update della Function o del container ne operazioni sul pacchetto. Dopo un futuro apply approvato, confrontare nuovamente ETag e testare `/api/health` e un'operazione autenticata. Terraform non specifica `zip_deploy_file`, `WEBSITE_RUN_FROM_PACKAGE` o un blob del pacchetto; il solo plan non dimostra l'esito di un apply non eseguito.
 
 ## 6. Consumo e diagnostica
 
-L'offerta gratuita si sospende dopo **15 minuti di inattivita**: la richiesta successiva puo causare un risveglio lento e un errore temporaneo, poi riprovare. Distinto da questo, esauriti i vCore-second gratuiti mensili `AutoPause` blocca il database fino all'inizio del mese successivo: i retry non lo riattivano. Dal portale SQL Overview controllare **Free monthly vCore amount** e in Metrics **Free amount remaining/consumed**, e predisporre un alert prima dell'esaurimento. Controllare anche status della risorsa e i 503 dell'app; non dedurre la causa dal solo 503. Non usare sonde periodiche che interrogano SQL e mantenere chiuse le connessioni inutilizzate.
+Application Insights usa campionamento 20%, Log Analytics 30 giorni e limite giornaliero 0,1 GB: i limiti possono interrompere la diagnostica e non garantiscono costo zero. Monitorare anche Cost Management, quote e alert di spesa; evitare di registrare token o dati personali.
 
-Application Insights usa campionamento 20%, Log Analytics 30 giorni e limite giornaliero 0,1 GB: i limiti possono interrompere la diagnostica e non garantiscono costo zero. Monitorare anche Cost Management, quote e alert di spesa; evitare di registrare token o dati personali. Il traffico verso SQL usa il Service Endpoint dalla subnet, mentre il resto non viene forzato nella VNet. SQL ha endpoint pubblico ma accetta solo le reti autorizzate: non e un Private Endpoint.
+Per il collaudo dopo il deploy, seguire il [runbook applicativo](https://github.com/marco-svitol/wordle-team-it/blob/feature/initial-commit/docs/beta.md).

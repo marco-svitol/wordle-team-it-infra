@@ -48,6 +48,12 @@ resource "azurerm_storage_container" "deployment" {
   container_access_type = "private"
 }
 
+resource "azapi_resource" "wordle_table" {
+  type      = "Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01"
+  name      = "WordleTeamsV1"
+  parent_id = "${azurerm_storage_account.function.id}/tableServices/default"
+}
+
 resource "azurerm_user_assigned_identity" "runtime" {
   name                = "${local.prefix}-runtime"
   resource_group_name = data.azurerm_resource_group.beta.name
@@ -170,6 +176,9 @@ resource "azurerm_function_app_flex_consumption" "beta" {
     AzureWebJobsStorage__accountName = azurerm_storage_account.function.name
     AzureWebJobsStorage__credential  = "managedidentity"
     AzureWebJobsStorage__clientId    = azurerm_user_assigned_identity.runtime.client_id
+    WORDLE_TABLE_ENDPOINT            = azurerm_storage_account.function.primary_table_endpoint
+    WORDLE_TABLE_NAME                = azapi_resource.wordle_table.name
+    WORDLE_TABLE_CLIENT_ID           = azurerm_user_assigned_identity.runtime.client_id
     SQL_SERVER_FQDN                  = azurerm_mssql_server.beta.fully_qualified_domain_name
     SQL_DATABASE_NAME                = var.sql_database_name
     SQL_MANAGED_IDENTITY_CLIENT_ID   = azurerm_user_assigned_identity.runtime.client_id

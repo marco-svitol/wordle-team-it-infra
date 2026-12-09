@@ -41,8 +41,8 @@ run "beta_plan" {
 
   assert {
     condition = alltrue([
-      azapi_resource.wordle_table.name == "WordleTeams",
-      azurerm_function_app_flex_consumption.beta.app_settings["WORDLE_TABLE_NAME"] == "WordleTeams",
+      azapi_resource.wordle_table.name == "WordleTeamsV1",
+      azurerm_function_app_flex_consumption.beta.app_settings["WORDLE_TABLE_NAME"] == "WordleTeamsV1",
       azurerm_role_assignment.runtime_storage["Storage Table Data Contributor"].role_definition_name == "Storage Table Data Contributor",
     ])
     error_message = "The Function must use the provisioned table with its managed identity."

@@ -50,7 +50,7 @@ resource "azurerm_storage_container" "deployment" {
 
 resource "azapi_resource" "wordle_table" {
   type      = "Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01"
-  name      = "WordleTeams"
+  name      = "WordleTeamsV1"
   parent_id = "${azurerm_storage_account.function.id}/tableServices/default"
 }
 

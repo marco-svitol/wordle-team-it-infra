@@ -18,7 +18,7 @@ output "sql_bootstrap" {
   }
 }
 
-output "table_storage_import" {
+output "table_storage" {
   value = {
     table_endpoint       = azurerm_storage_account.function.primary_table_endpoint
     table_name           = azapi_resource.wordle_table.name

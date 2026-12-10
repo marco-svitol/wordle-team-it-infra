@@ -59,6 +59,7 @@ jobs:
       TF_VAR_sql_admin_login: ${{ vars.SQL_ADMIN_LOGIN }}
       TF_VAR_sql_admin_object_id: ${{ vars.SQL_ADMIN_OBJECT_ID }}
       TF_VAR_application_oidc_subject: ${{ vars.APPLICATION_OIDC_SUBJECT }}
+      TF_VAR_pages_additional_origins: ${{ vars.PAGES_ADDITIONAL_ORIGINS || '[]' }}
       STATE_ACCOUNT: ${{ vars.STATE_ACCOUNT }}
       STATE_CONTAINER: ${{ vars.STATE_CONTAINER }}
     steps:

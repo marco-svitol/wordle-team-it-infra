@@ -8,3 +8,4 @@ operational_tenant_id    = "OPERATIONAL_TENANT_ID"
 sql_admin_login          = "SQL_ADMIN_DISPLAY_NAME"
 sql_admin_object_id      = "SQL_ADMIN_OBJECT_ID"
 application_oidc_subject = "APPLICATION_OIDC_SUBJECT"
+# pages_additional_origins = ["https://parole.ilciclaio.it"]

@@ -168,7 +168,7 @@ resource "azurerm_function_app_flex_consumption" "beta" {
   site_config {
     application_insights_connection_string = azurerm_application_insights.beta.connection_string
     cors {
-      allowed_origins = [var.pages_origin]
+      allowed_origins = setunion(toset([var.pages_origin]), var.pages_additional_origins)
     }
   }
 

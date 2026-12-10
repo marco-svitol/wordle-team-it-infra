@@ -69,6 +69,31 @@ run "beta_plan" {
   }
 }
 
+run "custom_pages_origin" {
+  command = plan
+
+  variables {
+    pages_additional_origins = ["https://parole.ilciclaio.it"]
+  }
+
+  assert {
+    condition = toset(one(one(azurerm_function_app_flex_consumption.beta.site_config).cors).allowed_origins) == toset([
+      "https://marco-svitol.github.io", "https://parole.ilciclaio.it",
+    ])
+    error_message = "The original Pages origin and the custom domain must both be allowed."
+  }
+}
+
+run "reject_pages_origin_with_path" {
+  command = plan
+
+  variables {
+    pages_additional_origins = ["https://parole.ilciclaio.it/wordle-team-it"]
+  }
+
+  expect_failures = [var.pages_additional_origins]
+}
+
 run "reject_empty_application_oidc_subject" {
   command = plan
 

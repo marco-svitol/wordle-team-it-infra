@@ -42,6 +42,18 @@ variable "pages_origin" {
   default = "https://marco-svitol.github.io"
 }
 
+variable "pages_additional_origins" {
+  type        = set(string)
+  default     = []
+  nullable    = false
+  description = "Additional HTTPS origins for the Pages frontend."
+
+  validation {
+    condition     = alltrue([for origin in var.pages_additional_origins : can(regex("^https://[a-zA-Z0-9.-]+(:[0-9]+)?$", origin))])
+    error_message = "Use HTTPS origins without a path, wildcard or trailing slash."
+  }
+}
+
 variable "application_oidc_subject" {
   type     = string
   nullable = false

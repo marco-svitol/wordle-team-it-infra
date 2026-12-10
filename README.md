@@ -47,6 +47,24 @@ l'origine CORS di GitHub Pages senza path. Le credenziali federate
 continuano a servire ai workflow di rilascio e alle identità delle
 risorse Azure.
 
+### Dominio personalizzato per GitHub Pages
+
+Per aggiungere `parole.ilciclaio.it`, impostare la variabile GitHub
+`PAGES_ADDITIONAL_ORIGINS` dell'environment `beta` a
+`["https://parole.ilciclaio.it"]`. In locale, usare
+`pages_additional_origins = ["https://parole.ilciclaio.it"]` in `beta.tfvars`.
+
+Eseguire il plan e l'apply Terraform per consentire anche il nuovo dominio
+nell'API. Prima di attivare il dominio, esportare le statistiche con
+**Includi il profilo squadra** dal sito GitHub Pages. I browser conservano i
+salvataggi separatamente per dominio.
+
+Nel repository applicativo, aprire **Settings → Pages → Custom domain** e
+inserire `parole.ilciclaio.it`. Nel DNS di `ilciclaio.it`, creare il record
+`parole` di tipo `CNAME` con destinazione `marco-svitol.github.io.`.
+Quando GitHub ha emesso il certificato, attivare **Enforce HTTPS**.
+Sul nuovo sito si può importare il backup nella sezione Impostazioni.
+
 ## 3. Configurazione e plan
 
 Copiare `beta.example.tfvars` in `beta.tfvars` non versionato e sostituire tutti i placeholder, scegliendo nomi Azure globalmente univoci. Terraform legge nome e regione del resource group esistente, senza crearlo o importarlo: verificare che `rg-wordle-beta` sia in `italynorth`. Se uno state esistente contiene ancora `azurerm_resource_group.beta`, non applicare un plan che ne preveda la distruzione: dopo aver protetto un backup dello state, rimuovere solo quell'indirizzo con `terraform state rm azurerm_resource_group.beta` e verificare un nuovo plan. Nel repository infra GitHub creare l'Environment **beta**, proteggendolo con reviewer obbligatori e branch autorizzati (ad esempio solo `main`). Impostare nell'Environment queste variabili:

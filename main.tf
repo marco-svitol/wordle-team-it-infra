@@ -54,6 +54,12 @@ resource "azapi_resource" "wordle_table" {
   parent_id = "${azurerm_storage_account.function.id}/tableServices/default"
 }
 
+resource "azapi_resource" "daily_table" {
+  type      = "Microsoft.Storage/storageAccounts/tableServices/tables@2023-05-01"
+  name      = "WordleDailySolutionsV1"
+  parent_id = "${azurerm_storage_account.function.id}/tableServices/default"
+}
+
 resource "azurerm_user_assigned_identity" "runtime" {
   name                = "${local.prefix}-runtime"
   resource_group_name = data.azurerm_resource_group.beta.name
@@ -176,6 +182,7 @@ resource "azurerm_function_app_flex_consumption" "beta" {
     AzureWebJobsStorage__accountName = azurerm_storage_account.function.name
     AzureWebJobsStorage__credential  = "managedidentity"
     AzureWebJobsStorage__clientId    = azurerm_user_assigned_identity.runtime.client_id
+    WORDLE_DAILY_TABLE_NAME          = azapi_resource.daily_table.name
     WORDLE_TABLE_ENDPOINT            = azurerm_storage_account.function.primary_table_endpoint
     WORDLE_TABLE_NAME                = azapi_resource.wordle_table.name
     WORDLE_TABLE_CLIENT_ID           = azurerm_user_assigned_identity.runtime.client_id

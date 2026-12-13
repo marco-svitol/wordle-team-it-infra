@@ -15,25 +15,7 @@ variable "function_app_name" {
   type = string
 }
 
-variable "sql_server_name" {
-  type = string
-}
-
-variable "sql_database_name" {
-  type    = string
-  default = "wordle-team-it"
-}
-
 variable "operational_tenant_id" {
-  type = string
-}
-
-variable "sql_admin_login" {
-  type        = string
-  description = "Display name of the Entra SQL administrator in the operational tenant."
-}
-
-variable "sql_admin_object_id" {
   type = string
 }
 

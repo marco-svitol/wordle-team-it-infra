@@ -10,12 +10,9 @@ mock_provider "azapi" {}
 variables {
   subscription_id          = "11111111-1111-1111-1111-111111111111"
   operational_tenant_id    = "22222222-2222-2222-2222-222222222222"
-  sql_admin_object_id      = "44444444-4444-4444-4444-444444444444"
   resource_group_name      = "rg-wordle-beta"
   storage_account_name     = "wordleteamitteststorage"
   function_app_name        = "wordle-team-it-test-function"
-  sql_server_name          = "wordle-team-it-test-sql"
-  sql_admin_login          = "sql-admin"
   application_oidc_subject = "repo:example-owner/example-repository:environment:beta"
 }
 
@@ -28,8 +25,6 @@ run "beta_plan" {
       azurerm_subnet.integration.resource_group_name == "rg-wordle-beta",
       azurerm_storage_account.function.resource_group_name == "rg-wordle-beta" && azurerm_storage_account.function.location == "italynorth",
       azurerm_user_assigned_identity.runtime.resource_group_name == "rg-wordle-beta" && azurerm_user_assigned_identity.runtime.location == "italynorth",
-      azurerm_mssql_server.beta.resource_group_name == "rg-wordle-beta" && azurerm_mssql_server.beta.location == "italynorth",
-      azapi_resource.database.location == "italynorth",
       azurerm_log_analytics_workspace.beta.resource_group_name == "rg-wordle-beta" && azurerm_log_analytics_workspace.beta.location == "italynorth",
       azurerm_application_insights.beta.resource_group_name == "rg-wordle-beta" && azurerm_application_insights.beta.location == "italynorth",
       azurerm_service_plan.beta.resource_group_name == "rg-wordle-beta" && azurerm_service_plan.beta.location == "italynorth",
@@ -49,8 +44,10 @@ run "beta_plan" {
   }
 
   assert {
-    condition     = azapi_resource.database.body.properties.useFreeLimit == true && azapi_resource.database.body.properties.freeLimitExhaustionBehavior == "AutoPause"
-    error_message = "SQL must use the free limit and pause when it is exhausted."
+    condition = alltrue([
+      for key in keys(azurerm_function_app_flex_consumption.beta.app_settings) : !startswith(key, "SQL_")
+    ])
+    error_message = "The Function must not depend on legacy SQL settings."
   }
 
   assert {
@@ -64,8 +61,8 @@ run "beta_plan" {
   }
 
   assert {
-    condition     = contains(azurerm_subnet.integration.service_endpoints, "Microsoft.Sql") && azurerm_mssql_server.beta.public_network_access_enabled
-    error_message = "SQL must be reachable through the integration subnet's service endpoint."
+    condition     = one(one(azurerm_subnet.integration.delegation).service_delegation).name == "Microsoft.App/environments"
+    error_message = "Keep the Flex Consumption subnet delegation."
   }
 }
 

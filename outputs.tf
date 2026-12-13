@@ -8,16 +8,6 @@ output "application_github_variables" {
   }
 }
 
-output "sql_bootstrap" {
-  value = {
-    server_fqdn           = azurerm_mssql_server.beta.fully_qualified_domain_name
-    database_name         = var.sql_database_name
-    runtime_identity_name = azurerm_user_assigned_identity.runtime.name
-    runtime_principal_id  = azurerm_user_assigned_identity.runtime.principal_id
-    runtime_client_id     = azurerm_user_assigned_identity.runtime.client_id
-  }
-}
-
 output "table_storage" {
   value = {
     table_endpoint       = azurerm_storage_account.function.primary_table_endpoint

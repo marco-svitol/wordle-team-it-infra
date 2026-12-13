@@ -55,9 +55,6 @@ jobs:
       TF_VAR_resource_group_name: ${{ vars.RESOURCE_GROUP_NAME }}
       TF_VAR_storage_account_name: ${{ vars.FUNCTION_STORAGE_ACCOUNT_NAME }}
       TF_VAR_function_app_name: ${{ vars.AZURE_FUNCTION_APP_NAME }}
-      TF_VAR_sql_server_name: ${{ vars.SQL_SERVER_NAME }}
-      TF_VAR_sql_admin_login: ${{ vars.SQL_ADMIN_LOGIN }}
-      TF_VAR_sql_admin_object_id: ${{ vars.SQL_ADMIN_OBJECT_ID }}
       TF_VAR_application_oidc_subject: ${{ vars.APPLICATION_OIDC_SUBJECT }}
       TF_VAR_pages_additional_origins: ${{ vars.PAGES_ADDITIONAL_ORIGINS || '[]' }}
       STATE_ACCOUNT: ${{ vars.STATE_ACCOUNT }}
@@ -70,11 +67,18 @@ jobs:
       - name: Initialize beta state
         run: terraform init -input=false -lockfile=readonly -backend-config="storage_account_name=$STATE_ACCOUNT" -backend-config="container_name=$STATE_CONTAINER" -backend-config="key=beta.tfstate"
       - run: terraform plan -input=false -out=beta.tfplan
-      - name: Require the free SQL tier
+      - name: Reject replacements and deletions outside the legacy SQL stack
         run: |
           terraform show -json beta.tfplan | jq -e '
-            [.planned_values.root_module.resources[] | select(.address == "azapi_resource.database") | .values.body.properties] |
-            length == 1 and .[0].useFreeLimit == true and .[0].freeLimitExhaustionBehavior == "AutoPause"' >/dev/null
+            [.resource_changes[] | select(.change.actions | index("delete"))] as $deleted |
+            ($deleted | length) == 0 or (
+              all($deleted[]; .change.actions == ["delete"]) and
+              ([$deleted[].address] | sort) == [
+                "azapi_resource.database",
+                "azurerm_mssql_server.beta",
+                "azurerm_mssql_virtual_network_rule.integration"
+              ]
+            )' >/dev/null
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && inputs.operation == 'apply'
         with:

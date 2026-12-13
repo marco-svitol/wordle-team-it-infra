@@ -4,7 +4,7 @@ Questo repository gestisce solo l'infrastruttura. Il codice e i workflow applica
 
 La beta usa Azure Functions v4 Flex Consumption con Node 22 e Azure Table Storage.
 La tabella `WordleTeamsV1` parte vuota nello Storage Account della Function.
-Le risorse SQL della beta precedente restano in Terraform per una pulizia separata.
+Prima di dismettere il vecchio database seguire la [procedura di pulizia](cleanup.md).
 
 ## 1. Bootstrap state e identita
 
@@ -38,7 +38,7 @@ L'identita Terraform e distinta da quella di deploy applicativo. Assegnarle:
 
 Il ruolo Contributor da solo non assegna ruoli RBAC ne concede accesso ai dati blob. L'identita di deploy viene creata da Terraform con il subject OIDC fornito in `application_oidc_subject` e **Website Contributor** sulla sola Function, come raccomandato dall'action Azure. Per beta il subject e `repo:marco-svitol@62987024/wordle-team-it@1486331725:environment:beta` e deve corrispondere esattamente al claim emesso per il workflow applicativo. Questo ruolo consente anche gestione della Function e delle sue impostazioni, non solo upload; non riceve ruoli sullo state. La managed identity runtime ha Storage Blob Data Owner (comprende accesso al container di deploy) e Storage Table Data Contributor per diagnostica sull'account applicativo.
 
-Registrare prima nella subscription i provider necessari: `Microsoft.Resources`, `Microsoft.Storage`, `Microsoft.ManagedIdentity`, `Microsoft.Authorization`, `Microsoft.Network`, `Microsoft.App`, `Microsoft.Web`, `Microsoft.Sql`, `Microsoft.Insights`, `Microsoft.OperationalInsights`. Ad esempio `az provider register --namespace Microsoft.App` e controllare `az provider show --namespace Microsoft.App --query registrationState`. Terraform non registra automaticamente i provider. Verificare che regione e subscription supportino Flex e l'offerta SQL gratuita; quest'ultima puo avere vincoli di regione e numero di database. Usare `az functionapp list-flexconsumption-locations` e la pagina ufficiale dell'offerta, non assumere che un plan confermi l'idoneita.
+Registrare prima nella subscription i provider necessari: `Microsoft.Resources`, `Microsoft.Storage`, `Microsoft.ManagedIdentity`, `Microsoft.Authorization`, `Microsoft.Network`, `Microsoft.App`, `Microsoft.Web`, `Microsoft.Insights`, `Microsoft.OperationalInsights`. Ad esempio `az provider register --namespace Microsoft.App` e controllare `az provider show --namespace Microsoft.App --query registrationState`. Terraform non registra automaticamente i provider. Verificare il supporto regionale di Flex con `az functionapp list-flexconsumption-locations`.
 
 ## 2. Frontend e giocatori
 
@@ -76,8 +76,7 @@ Copiare `beta.example.tfvars` in `beta.tfvars` non versionato e sostituire tutti
 | `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` | tenant operativo e subscription |
 | `STATE_ACCOUNT`, `STATE_CONTAINER` | storage e container bootstrap |
 | `RESOURCE_GROUP_NAME`, `FUNCTION_STORAGE_ACCOUNT_NAME` | RG beta (`rg-wordle-beta`) e storage Function |
-| `AZURE_FUNCTION_APP_NAME`, `SQL_SERVER_NAME` | nomi univoci |
-| `SQL_ADMIN_LOGIN`, `SQL_ADMIN_OBJECT_ID` | nome e object ID amministratore SQL Entra nel tenant operativo |
+| `AZURE_FUNCTION_APP_NAME` | nome univoco |
 
 Il workflow valida ogni PR; plan su push `main` o avvio manuale, e apply solo con `workflow_dispatch` scegliendo `apply`. Il job plan e quello apply usano entrambi l'Environment beta: i reviewer devono verificare il plan nei log **prima di approvare il job apply**. L'apply usa il plan salvato dello stesso run; GitHub conserva l'artifact per un giorno, quindi limitarne l'accesso. La configurazione OIDC vincola repo e ambiente, non il branch: le restrizioni del GitHub Environment sono essenziali, cosi come proteggere workflow e branch. Per altri ambienti usare variabili, ambiente GitHub, credenziale federata e chiave state separati; il workflow fornito e solo beta.
 
@@ -93,10 +92,9 @@ terraform fmt -check -recursive
 terraform validate
 terraform plan -var-file=beta.tfvars -out=beta.tfplan
 terraform show beta.tfplan
-terraform show -json beta.tfplan | jq -e '[.planned_values.root_module.resources[] | select(.address == "azapi_resource.database") | .values.body.properties] | length == 1 and .[0].useFreeLimit == true and .[0].freeLimitExhaustionBehavior == "AutoPause"'
 ```
 
-Controllare le due proprieta nel plan e che non ci siano sostituzioni o modifiche inattese. L'unico proprietario del database nello state e `azapi_resource.database`, basato sull'[esempio Microsoft](https://learn.microsoft.com/azure/azure-sql/database/free-tier?tabs=terraform). `AutoPause` e obbligatorio: se l'offerta non e disponibile, o la creazione fallisce o e incerta, **fermarsi**, controllare lo stato della risorsa e chiedere una decisione sul piano; nessun fallback a pagamento o modifica a `BillOverUsage`. Il plan non garantisce disponibilita, quota o accettazione al momento dell'apply.
+Il workflow blocca le sostituzioni e consente solo la cancellazione congiunta delle tre risorse SQL elencate nella procedura di pulizia. Controllare anche le modifiche in-place prima di approvare.
 
 ## 4. Dopo l'apply
 

@@ -69,51 +69,6 @@ resource "azurerm_role_assignment" "runtime_storage" {
   principal_type       = "ServicePrincipal"
 }
 
-resource "azurerm_mssql_server" "beta" {
-  name                          = var.sql_server_name
-  resource_group_name           = data.azurerm_resource_group.beta.name
-  location                      = data.azurerm_resource_group.beta.location
-  version                       = "12.0"
-  minimum_tls_version           = "1.2"
-  public_network_access_enabled = true
-  tags                          = local.tags
-
-  azuread_administrator {
-    login_username              = var.sql_admin_login
-    object_id                   = var.sql_admin_object_id
-    tenant_id                   = var.operational_tenant_id
-    azuread_authentication_only = true
-  }
-}
-
-resource "azurerm_mssql_virtual_network_rule" "integration" {
-  name      = "flex-integration"
-  server_id = azurerm_mssql_server.beta.id
-  subnet_id = azurerm_subnet.integration.id
-}
-
-resource "azapi_resource" "database" {
-  type      = "Microsoft.Sql/servers/databases@2023-08-01"
-  name      = var.sql_database_name
-  parent_id = azurerm_mssql_server.beta.id
-  location  = data.azurerm_resource_group.beta.location
-  body = {
-    sku = {
-      name     = "GP_S_Gen5"
-      tier     = "GeneralPurpose"
-      family   = "Gen5"
-      capacity = 2
-    }
-    properties = {
-      createMode                       = "Default"
-      maxSizeBytes                     = 34359738368
-      requestedBackupStorageRedundancy = "Local"
-      useFreeLimit                     = true
-      freeLimitExhaustionBehavior      = "AutoPause"
-    }
-  }
-}
-
 resource "azurerm_log_analytics_workspace" "beta" {
   name                = "${local.prefix}-logs"
   resource_group_name = data.azurerm_resource_group.beta.name
@@ -179,9 +134,6 @@ resource "azurerm_function_app_flex_consumption" "beta" {
     WORDLE_TABLE_ENDPOINT            = azurerm_storage_account.function.primary_table_endpoint
     WORDLE_TABLE_NAME                = azapi_resource.wordle_table.name
     WORDLE_TABLE_CLIENT_ID           = azurerm_user_assigned_identity.runtime.client_id
-    SQL_SERVER_FQDN                  = azurerm_mssql_server.beta.fully_qualified_domain_name
-    SQL_DATABASE_NAME                = var.sql_database_name
-    SQL_MANAGED_IDENTITY_CLIENT_ID   = azurerm_user_assigned_identity.runtime.client_id
   }
 
   depends_on = [azurerm_role_assignment.runtime_storage]

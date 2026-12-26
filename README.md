@@ -116,3 +116,7 @@ Per verificare che Terraform non rimpiazzi il pacchetto pubblicato, dopo il depl
 Application Insights usa campionamento 20%, Log Analytics 30 giorni e limite giornaliero 0,1 GB: i limiti possono interrompere la diagnostica e non garantiscono costo zero. Monitorare anche Cost Management, quote e alert di spesa; evitare di registrare token o dati personali.
 
 Per il collaudo dopo il deploy, seguire il [runbook applicativo](https://github.com/marco-svitol/wordle-team-it/blob/feature/initial-commit/docs/beta.md).
+
+## Calendario privato 2.0
+
+La tabella WordleDailySolutionsV1 risiede nello storage applicativo. La Function usa WORDLE_DAILY_TABLE_NAME e la stessa identità runtime, già autorizzata sull’account. WordleTeamsV1 resta invariata. Il calendario è un dato operativo privato da caricare separatamente, mai in Terraform, nello state o negli artifact pubblici. Prima del rilascio del frontend verificare la copertura delle date e la risposta di GET /api/daily. Il piano atteso aggiunge una tabella e aggiorna la Function senza sostituzioni. Fermarsi in caso di distruzioni.
